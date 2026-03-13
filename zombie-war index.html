@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Zombie War FPS</title>
+<style>
+body { margin:0; overflow:hidden; background:#111; }
+#ui {
+position:absolute; top:10px; left:10px; color:white; font-family:Arial;
+}
+#crosshair{
+position:absolute; left:50%; top:50%; font-size:24px; color:white; transform:translate(-50%,-50%);
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+<h2>Zombie War</h2>
+<p>Click to start | WASD = bewegen | Muis = kijken | Klik = schieten</p>
+<p id="level">Level 1</p>
+<p id="health">Health: 100</p>
+</div>
+<div id="crosshair">+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/examples/js/controls/PointerLockControls.js"></script>
+
+<script>
+// Scene & Camera
+let scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x111111, 10, 100);
+
+let camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 200);
+camera.position.y = 2;
+
+// Renderer
+let renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(window.innerWidth,window.innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+// Lights
+let ambientLight = new THREE.AmbientLight(0x666666);
+scene.add(ambientLight);
+let dirLight = new THREE.DirectionalLight(0xffffff,1);
+dirLight.position.set(5,20,5);
+dirLight.castShadow = true;
+scene.add(dirLight);
+
+// Floor
+let floorGeo = new THREE.PlaneGeometry(200,200);
+let floorMat = new THREE.MeshStandardMaterial({color:0x335533});
+let floor = new THREE.Mesh(floorGeo,floorMat);
+floor.rotation.x=-Math.PI/2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// Controls
+let controls = new THREE.PointerLockControls(camera, document.body);
+document.body.addEventListener("click", ()=> controls.lock());
+scene.add(controls.getObject());
+
+// Player
+let player = {health:100};
+
+// Zombies
+let zombies = [];
+let level = 1;
+
+function spawnZombies(){
+    zombies.forEach(z => scene.remove(z));
+    zombies = [];
+    for(let i=0;i<level*5;i++){
+        let geo = new THREE.CylinderGeometry(0.5,0.5,2);
+        let mat = new THREE.MeshStandardMaterial({color:0x00aa00});
+        let zombie = new THREE.Mesh(geo,mat);
+        zombie.position.set(Math.random()*60-30,1,Math.random()*60-30);
+        zombie.castShadow = true;
+        scene.add(zombie);
+        zombies.push(zombie);
+    }
+}
+spawnZombies();
+
+// Movement
+let keys = {};
+document.addEventListener("keydown", e=>keys[e.key.toLowerCase()]=true);
+document.addEventListener("keyup", e=>keys[e.key.toLowerCase()]=false);
+
+// Shooting
+document.addEventListener("mousedown", ()=>{
+    let raycaster = new THREE.Raycaster();
+    raycaster.setFromCamera(new THREE.Vector2(0,0), camera);
+    let hits = raycaster.intersectObjects(zombies);
+    if(hits.length>0){
+        scene.remove(hits[0].object);
+        zombies.splice(zombies.indexOf(hits[0].object),1);
+    }
+});
+
+// Animate
+function animate(){
+    requestAnimationFrame(animate);
+
+    // Move player
+    let speed = 0.2;
+    let forward = new THREE.Vector3();
+    camera.getWorldDirection(forward);
+    forward.y = 0; forward.normalize();
+    let right = new THREE.Vector3(); right.crossVectors(forward,new THREE.Vector3(0,1,0));
+
+    if(keys["w"]) controls.getObject().position.add(forward.clone().multiplyScalar(speed));
+    if(keys["s"]) controls.getObject().position.add(forward.clone().multiplyScalar(-speed));
+    if(keys["a"]) controls.getObject().position.add(right.clone().multiplyScalar(-speed));
+    if(keys["d"]) controls.getObject().position.add(right.clone().multiplyScalar(speed));
+
+    // Zombies move toward player
+    zombies.forEach(z=>{
+        let dx = controls.getObject().position.x - z.position.x;
+        let dz = controls.getObject().position.z - z.position.z;
+        let dist = Math.sqrt(dx*dx + dz*dz);
+        z.position.x += dx/dist * 0.01;
+        z.position.z += dz/dist * 0.01;
+        if(dist<1.5){
+            player.health -= 0.2;
+            document.getElementById("health").innerText="Health: "+Math.floor(player.health);
+        }
+    });
+
+    // Level complete
+    if(zombies.length === 0){
+        level++;
+        document.getElementById("level").innerText = "Level "+level;
+        spawnZombies();
+    }
+
+    // Game Over
+    if(player.health<=0){
+        alert("Game Over!");
+        window.location.reload();
+    }
+
+    renderer.render(scene,camera);
+}
+
+animate();
+</script>
+</body>
+</html>
